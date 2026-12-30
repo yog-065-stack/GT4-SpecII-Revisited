@@ -669,16 +669,70 @@ struct RaceHud::Impl {
                    vertex(cx + d.x * radius * 0.92f, cy + d.y * radius * 0.92f, 232, 0, 18, o)});
         fill({cx - 3, cy - 3, 6, 6}, 255, 255, 255, o);
     }
+    // Custom speedometer parts of the chase views: tyre diagram, fuel arc, odometer.
+    void gt7_tire_box(const HudState& s) {
+        const float o = s.opacity, x = 164, y = 402;
+        auto color = [&](int i, float bx, float by) {
+            u8 r = 240, g = 242, b = 245;
+            if (s.tires_on) r = u8(s.tire_rgb[i] & 255), g = u8(s.tire_rgb[i] >> 8 & 255), b = u8(s.tire_rgb[i] >> 16 & 255);
+            fill({bx, by, 7, 22}, r, g, b, o);
+        };
+        color(0, x + 4, y + 4), color(1, x + 39, y + 4), color(2, x + 4, y + 34), color(3, x + 39, y + 34);
+        // the car's outline between the tyres
+        fill({x + 16, y + 6, 18, 1.5f}, 255, 255, 255, o * 0.7f);
+        fill({x + 16, y + 53, 18, 1.5f}, 255, 255, 255, o * 0.7f);
+        fill({x + 16, y + 6, 1.5f, 48}, 255, 255, 255, o * 0.7f);
+        fill({x + 32.5f, y + 6, 1.5f, 48}, 255, 255, 255, o * 0.7f);
+        fill({x + 20, y + 24, 10, 18}, 255, 255, 255, o * 0.45f);
+        // brackets
+        fill({x - 4, y, 1.5f, 60}, 255, 255, 255, o * 0.5f);
+        fill({x + 54, y, 1.5f, 60}, 255, 255, 255, o * 0.5f);
+    }
+    void gt7_fuel_arc(const HudState& s) {
+        if (!s.fuel_on && !s.nitrous) return;
+        const float o = s.opacity, cx = 474, cy = 440, radius = 24;
+        const float f = std::clamp(s.fuel, 0.0f, 1.0f);
+        if (s.fuel_on) {
+            std::vector<SDL_Vertex> v;
+            constexpr int n = 36;
+            for (int i = 0; i < n; ++i) {
+                const float a0 = kPi * (1 + float(i) / n), a1 = kPi * (1 + float(i + 1) / n);
+                const bool on = float(i) / n < f, low = f <= 0.25f;
+                const u8 r = low && on ? 232 : 255, g = low && on ? 0 : 255, b = low && on ? 18 : 255;
+                const float al = o * (on ? 1.0f : 0.22f);
+                auto at = [&](float a, float rr) { return vertex(cx + std::cos(a) * rr, cy + std::sin(a) * rr, r, g, b, al); };
+                v.insert(v.end(), {at(a0, radius - 4), at(a0, radius), at(a1, radius), at(a0, radius - 4), at(a1, radius), at(a1, radius - 4)});
+            }
+            triangles(v);
+            char buf[24];
+            std::snprintf(buf, sizeof buf, "Fuel %d%%", int(std::lround(f * 100)));
+            draw_text(font("hm_16", 72, 1), cx, cy + 14, kCentered, kGt7White, o, buf);
+        }
+        if (s.nitrous) {
+            fill({cx - 24, cy + 19, 48, 4}, 255, 255, 255, o * 0.18f);
+            fill({cx - 24, cy + 19, 48 * std::clamp(*s.nitrous, 0.0f, 1.0f), 4}, 244, 114, 182, o);
+        }
+    }
     void draw_gt7_chase(const HudState& s) {
         gt7_cluster(s, 320, 398, 190, 58, 64);
-        draw_tires(s, {0, 26, 456, 40, 68, 4, 1}); // (tied to the left: clear of the touch controls)
-        gt7_fuel(s);
+        gt7_tire_box(s);
+        gt7_fuel_arc(s);
         gt7_pedals(s, 430, 398, 58);
+        // brackets on both sides of the speed, and the distance over the fuel arc
+        for (const float x : {226.0f, 414.0f}) {
+            const float in = x < 320 ? 0.0f : -8.0f;
+            fill({x, 402, 1.5f, 52}, 255, 255, 255, s.opacity * 0.6f);
+            fill({x + in, 402, 9, 1.5f}, 255, 255, 255, s.opacity * 0.6f);
+            fill({x + in, 452.5f, 9, 1.5f}, 255, 255, 255, s.opacity * 0.6f);
+        }
+        char distance[16];
+        std::snprintf(distance, sizeof distance, "%07.1f", double(s.odometer_m ? float(*s.odometer_m) : s.trip_m) / 1000.0);
+        draw_text(font("hn_20R", 80), 474, 406, kCentered, kGt7White, s.opacity, distance);
         if (s.turbo) {
             const DialShape boost{.ox = 0, .oy = 0, .radius = 27, .tail = -0.5f, .tip = 0.85f, .base_width = 0.044f, .tip_width = 0.02752f};
-            draw_dial({462, 398, 54, 54}, "boost", boost, s.boost, 0, 2.4f, 0, 216, 1e30f, needle_from[2], s.opacity);
+            draw_dial({506, 398, 54, 54}, "boost", boost, s.boost, 0, 2.4f, 0, 216, 1e30f, needle_from[2], s.opacity);
         }
-        gt7_signs(s, 470, 466);
+        gt7_signs(s, 510, 466);
     }
     void draw_gt7_driver(const HudState& s) {
         const float o = s.opacity;
@@ -759,6 +813,142 @@ struct RaceHud::Impl {
         if (name == "big_digits") return font("FC_48", size);
         if (name == "meter") return font("GT4meter", size, 1);
         return font("hm_16", size, 1);
+    }
+    // ---- GT Clean HUD: its own squarish letters, drawn as lines, in place of the disc's fonts ----
+    bool clean_font_ = false;
+    struct CleanGlyph {
+        char ch;
+        float w; // share of the cap height
+        std::vector<SDL_FPoint> pts; // strokes, each ended by x = -9
+    };
+    static const CleanGlyph* clean_glyph(char c) {
+        static const std::vector<CleanGlyph> glyphs = {
+            {'0', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f}, {-9.0f, 0.0f}}},
+            {'1', 0.5f, {{0.15f, 0.0f}, {0.6f, 0.0f}, {0.6f, 1.0f}, {-9.0f, 0.0f}}},
+            {'2', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 0.5f}, {0.0f, 0.5f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
+            {'3', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}, {0.12f, 0.5f}, {1.0f, 0.5f}, {-9.0f, 0.0f}}},
+            {'4', 0.82f, {{0.0f, 0.0f}, {0.0f, 0.66f}, {1.0f, 0.66f}, {-9.0f, 0.0f}, {0.76f, 0.0f}, {0.76f, 1.0f}, {-9.0f, 0.0f}}},
+            {'5', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.5f}, {1.0f, 0.5f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}}},
+            {'6', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.5f}, {0.0f, 0.5f}, {-9.0f, 0.0f}}},
+            {'7', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
+            {'8', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f}, {-9.0f, 0.0f}, {0.0f, 0.5f}, {1.0f, 0.5f}, {-9.0f, 0.0f}}},
+            {'9', 0.82f, {{1.0f, 0.5f}, {0.0f, 0.5f}, {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}}},
+            {'A', 0.82f, {{0.0f, 1.0f}, {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}, {0.0f, 0.55f}, {1.0f, 0.55f}, {-9.0f, 0.0f}}},
+            {'B', 0.82f, {{0.0f, 0.0f}, {0.85f, 0.0f}, {0.85f, 0.5f}, {1.0f, 0.5f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f}, {-9.0f, 0.0f}, {0.0f, 0.5f}, {0.85f, 0.5f}, {-9.0f, 0.0f}}},
+            {'C', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
+            {'D', 0.82f, {{0.0f, 0.0f}, {0.7f, 0.0f}, {1.0f, 0.3f}, {1.0f, 0.7f}, {0.7f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f}, {-9.0f, 0.0f}}},
+            {'E', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}, {0.0f, 0.5f}, {0.8f, 0.5f}, {-9.0f, 0.0f}}},
+            {'F', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}, {0.0f, 0.5f}, {0.8f, 0.5f}, {-9.0f, 0.0f}}},
+            {'G', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.5f}, {0.5f, 0.5f}, {-9.0f, 0.0f}}},
+            {'H', 0.82f, {{0.0f, 0.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}, {0.0f, 0.5f}, {1.0f, 0.5f}, {-9.0f, 0.0f}}},
+            {'I', 0.22f, {{0.5f, 0.0f}, {0.5f, 1.0f}, {-9.0f, 0.0f}}},
+            {'J', 0.82f, {{1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.65f}, {-9.0f, 0.0f}}},
+            {'K', 0.82f, {{0.0f, 0.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 0.55f}, {-9.0f, 0.0f}, {0.35f, 0.38f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
+            {'L', 0.82f, {{0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
+            {'M', 1.05f, {{0.0f, 1.0f}, {0.0f, 0.0f}, {0.5f, 0.55f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
+            {'N', 0.82f, {{0.0f, 1.0f}, {0.0f, 0.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}}},
+            {'O', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f}, {-9.0f, 0.0f}}},
+            {'P', 0.82f, {{0.0f, 1.0f}, {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 0.55f}, {0.0f, 0.55f}, {-9.0f, 0.0f}}},
+            {'Q', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f}, {-9.0f, 0.0f}, {0.6f, 0.65f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
+            {'R', 0.82f, {{0.0f, 1.0f}, {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 0.55f}, {0.0f, 0.55f}, {-9.0f, 0.0f}, {0.5f, 0.55f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
+            {'S', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.5f}, {1.0f, 0.5f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}}},
+            {'T', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}, {0.5f, 0.0f}, {0.5f, 1.0f}, {-9.0f, 0.0f}}},
+            {'U', 0.82f, {{0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}}},
+            {'V', 0.82f, {{0.0f, 0.0f}, {0.5f, 1.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}}},
+            {'W', 1.05f, {{0.0f, 0.0f}, {0.2f, 1.0f}, {0.5f, 0.4f}, {0.8f, 1.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}}},
+            {'X', 0.82f, {{0.0f, 0.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}}},
+            {'Y', 0.82f, {{0.0f, 0.0f}, {0.5f, 0.5f}, {1.0f, 0.0f}, {-9.0f, 0.0f}, {0.5f, 0.5f}, {0.5f, 1.0f}, {-9.0f, 0.0f}}},
+            {'Z', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
+            {'\'', 0.22f, {{0.5f, 0.0f}, {0.5f, 0.28f}, {-9.0f, 0.0f}}},
+            {'"', 0.5f, {{0.25f, 0.0f}, {0.25f, 0.28f}, {-9.0f, 0.0f}, {0.75f, 0.0f}, {0.75f, 0.28f}, {-9.0f, 0.0f}}},
+            {'.', 0.22f, {{0.5f, 0.92f}, {0.5f, 1.0f}, {-9.0f, 0.0f}}},
+            {',', 0.22f, {{0.6f, 0.9f}, {0.35f, 1.15f}, {-9.0f, 0.0f}}},
+            {':', 0.22f, {{0.5f, 0.3f}, {0.5f, 0.32f}, {-9.0f, 0.0f}, {0.5f, 0.8f}, {0.5f, 0.82f}, {-9.0f, 0.0f}}},
+            {'-', 0.5f, {{0.1f, 0.55f}, {0.9f, 0.55f}, {-9.0f, 0.0f}}},
+            {'+', 0.82f, {{0.0f, 0.55f}, {1.0f, 0.55f}, {-9.0f, 0.0f}, {0.5f, 0.25f}, {0.5f, 0.85f}, {-9.0f, 0.0f}}},
+            {'/', 0.82f, {{0.0f, 1.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}}},
+            {'%', 0.82f, {{0.0f, 1.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}, {0.0f, 0.0f}, {0.25f, 0.0f}, {0.25f, 0.25f}, {0.0f, 0.25f}, {0.0f, 0.0f}, {-9.0f, 0.0f}, {0.75f, 0.75f}, {1.0f, 0.75f}, {1.0f, 1.0f}, {0.75f, 1.0f}, {0.75f, 0.75f}, {-9.0f, 0.0f}}},
+            {'(', 0.5f, {{0.8f, 0.0f}, {0.3f, 0.25f}, {0.3f, 0.75f}, {0.8f, 1.0f}, {-9.0f, 0.0f}}},
+            {')', 0.5f, {{0.2f, 0.0f}, {0.7f, 0.25f}, {0.7f, 0.75f}, {0.2f, 1.0f}, {-9.0f, 0.0f}}},
+            {'&', 0.82f, {{1.0f, 1.0f}, {0.1f, 0.3f}, {0.1f, 0.0f}, {0.7f, 0.0f}, {0.7f, 0.25f}, {0.0f, 0.65f}, {0.0f, 1.0f}, {0.65f, 1.0f}, {1.0f, 0.6f}, {-9.0f, 0.0f}}},
+            {'#', 0.82f, {{0.3f, 0.0f}, {0.2f, 1.0f}, {-9.0f, 0.0f}, {0.8f, 0.0f}, {0.7f, 1.0f}, {-9.0f, 0.0f}, {0.0f, 0.3f}, {1.0f, 0.3f}, {-9.0f, 0.0f}, {0.0f, 0.7f}, {1.0f, 0.7f}, {-9.0f, 0.0f}}},
+            {' ', 0.45f, {}},
+        };
+        const char u = c >= 'a' && c <= 'z' ? char(c - 32) : c;
+        for (const CleanGlyph& g : glyphs)
+            if (g.ch == u) return &g;
+        return nullptr;
+    }
+    // The line's width with cap height 1; -1 when a character is not one of these (the disc's font then).
+    static float clean_width(const std::string& s) {
+        float w = 0;
+        for (const char c : s) {
+            const CleanGlyph* g = clean_glyph(c);
+            if (!g) return -1;
+            w += g->w + 0.24f;
+        }
+        return w > 0 ? w - 0.24f : 0;
+    }
+    static float clean_cap(const std::string& font_name, float size) { return size / 100 * (font_name == "times" ? 14.0f : 12.5f); }
+    float clean_line(float x, float base, int align, const race::HudColor& c, float opacity, const std::string& s, float cap, float room, float shadow) {
+        const float full = clean_width(s) * cap;
+        const float sx = room > 0 && full > room ? room / full : 1;
+        if (align == 1) x -= full * sx / 2;
+        if (align == 2) x -= full * sx;
+        const float t = std::max(cap * 0.15f, 1.0f);
+        auto stroke = [&](float ox, float oy, u8 r, u8 g, u8 b, float a) {
+            std::vector<SDL_Vertex> v;
+            float pen = x + ox;
+            auto quad = [&](SDL_FPoint p0, SDL_FPoint p1) {
+                float dx = p1.x - p0.x, dy = p1.y - p0.y;
+                const float len = std::hypot(dx, dy);
+                if (len < 1e-3f) dx = 1, dy = 0;
+                else dx /= len, dy /= len;
+                const float h = t / 2;
+                p0 = {p0.x - dx * h * 0.8f, p0.y - dy * h * 0.8f}, p1 = {p1.x + dx * h * 0.8f, p1.y + dy * h * 0.8f};
+                const SDL_Vertex q0 = vertex(p0.x - dy * h, p0.y + dx * h, r, g, b, a), q1 = vertex(p0.x + dy * h, p0.y - dx * h, r, g, b, a),
+                                 q2 = vertex(p1.x + dy * h, p1.y - dx * h, r, g, b, a), q3 = vertex(p1.x - dy * h, p1.y + dx * h, r, g, b, a);
+                v.insert(v.end(), {q0, q1, q2, q0, q2, q3});
+            };
+            for (const char ch : s) {
+                const CleanGlyph* gl = clean_glyph(ch);
+                const float w = gl->w * cap * sx;
+                std::vector<SDL_FPoint> line;
+                for (const SDL_FPoint& p : gl->pts) {
+                    if (p.x > -8) {
+                        line.push_back({pen + t / 2 + p.x * std::max(w - t, 0.0f), base + oy - cap + t / 2 + p.y * (cap - t)});
+                        continue;
+                    }
+                    // a stroke's corners rounded
+                    for (size_t i = 0; i + 1 < line.size(); ++i) {
+                        auto toward = [&](const SDL_FPoint& a0, const SDL_FPoint& a1) {
+                            const float d = std::hypot(a1.x - a0.x, a1.y - a0.y);
+                            const float k = d > 0 ? std::min(cap * 0.18f, d / 2) / d : 0;
+                            return SDL_FPoint{a0.x + (a1.x - a0.x) * k, a0.y + (a1.y - a0.y) * k};
+                        };
+                        const SDL_FPoint a0 = i > 0 ? toward(line[i], line[i + 1]) : line[i];
+                        const SDL_FPoint a1 = i + 2 < line.size() ? toward(line[i + 1], line[i]) : line[i + 1];
+                        quad(a0, a1);
+                        if (i + 2 < line.size()) {
+                            const SDL_FPoint a2 = toward(line[i + 1], line[i + 2]), mid = line[i + 1];
+                            SDL_FPoint last = a1;
+                            for (int k = 1; k <= 4; ++k) {
+                                const float u = float(k) / 4, q = 1 - u;
+                                const SDL_FPoint next{q * q * a1.x + 2 * q * u * mid.x + u * u * a2.x, q * q * a1.y + 2 * q * u * mid.y + u * u * a2.y};
+                                quad(last, next);
+                                last = next;
+                            }
+                        }
+                    }
+                    line.clear();
+                }
+                pen += w + 0.24f * cap * sx;
+            }
+            if (!v.empty()) triangles(v);
+        };
+        if (shadow > 0) stroke(shadow * 0.7f, shadow * 0.7f, 0, 0, 0, opacity * 0.6f);
+        stroke(0, 0, c.r, c.g, c.b, opacity * float(c.a) / 255);
+        return full * sx;
     }
     // A line no wider than `room` (0: as wide as it is).
     void mod_line(const FontSpec& f, float x, float y, int flags, const race::HudColor& c, float opacity, const std::string& s, float room, float shadow = 0) {
@@ -921,8 +1111,51 @@ struct RaceHud::Impl {
             mod_line(f, cx + d.x * (p.radius - p.inset), p.y + d.y * (p.radius - p.inset) + 4 * p.size / 78, kCentered, color, o, words, 0);
         }
     }
+    // GT Clean HUD's standings, shaped as GT7's: number boxes, name plates, the gaps around the player's row.
+    void gt7_board(const race::HudPart& p, float x, float y, const HudState& s) {
+        const float o = s.opacity, h = p.row_height, line = h * 0.7f, plate = p.w * 0.68f, number = h - 1.5f;
+        const FontSpec names = mod_font(p.font, p.size);
+        const HudState::Standing* me = nullptr;
+        for (const auto& st : s.standings)
+            if (st.player) me = &st;
+        auto gap_row = [&](const HudState::Standing* other, const char* sign) {
+            if (!me || !other || me->gap_ms < 0 || other->gap_ms < 0) return;
+            char b[24];
+            std::snprintf(b, sizeof b, "%s %.3f", sign, double(std::abs(me->gap_ms - other->gap_ms)) / 1000);
+            mod_box({x, y, plate, h * 0.82f}, mod_color({8, 10, 14, 150}, o));
+            mod_line(names, x + plate - 5, y + h * 0.62f, kEndsAtPen, p.text_color, o, b, 0);
+            y += h * 0.85f;
+        };
+        auto at = [&](int place) { return place >= 1 && place <= int(s.standings.size()) ? &s.standings[size_t(place - 1)] : nullptr; };
+        int last = 0;
+        for (const int place : race::hud_board(int(s.standings.size()), std::clamp(s.place, 1, int(s.standings.size())), p.rows)) {
+            const HudState::Standing& st = s.standings[size_t(place - 1)];
+            if (last && place > last + 1) { // (places left out: a rule)
+                mod_box({x - 8, y + 1, plate + 8, 1}, mod_color({255, 255, 255, 190}, o));
+                y += 4;
+            }
+            last = place;
+            if (st.player) gap_row(at(place - 1), "+");
+            const race::HudColor& words = st.player ? p.own_text : p.text_color;
+            const race::HudColor row = st.player ? p.own_color : p.color;
+            if (st.player) mod_box({x - 1, y - 1, number + 2, h + 0.5f}, mod_color({255, 255, 255, 255}, o));
+            mod_box({x, y, number, h - 1.5f}, mod_color(st.player ? p.own_color : race::HudColor{58, 66, 80, 215}, o));
+            mod_box({x + number + 1.5f, y, plate - number - 1.5f, h - 1.5f}, mod_color(row, o));
+            mod_line(names, x + number / 2, y + line, kCentered, words, o, std::to_string(place), number - 2);
+            mod_line(names, x + number + 6, y + line, 0, words, o, st.name, plate - number - 10);
+            if (st.player && st.gap_ms > 0) {
+                char b[24];
+                std::snprintf(b, sizeof b, "+ %.3f", double(st.gap_ms) / 1000);
+                mod_box({x + plate + 1, y, p.w - plate - 1, h - 1.5f}, mod_color({150, 4, 10, 235}, o));
+                mod_line(names, x + plate + 1 + (p.w - plate - 1) / 2, y + line, kCentered, p.text_color, o, b, p.w - plate - 5);
+            }
+            y += h;
+            if (st.player) gap_row(at(place + 1), "-");
+        }
+    }
     void mod_leaderboard(const race::HudPart& p, float x, float y, const HudState& s) {
         if (s.standings.size() < 2) return;
+        if (clean_font_) return gt7_board(p, x, y, s);
         const float o = s.opacity, h = p.row_height, line = h * 0.75f;
         const FontSpec names = mod_font(p.font, p.size);
         const float number = std::min(h * 1.3f, p.w * 0.25f), gap_room = p.w * 0.3f;
@@ -951,6 +1184,7 @@ struct RaceHud::Impl {
         using Side = race::HudPart::Side;
         using Edge = race::HudPart::Edge;
         using Align = race::HudPart::Align;
+        clean_font_ = mod_layout.name == "GT Clean HUD";
         const race::HudValues v = mod_values(s);
         const float o = s.opacity;
         const bool mirror = s.driver_view || !s.touch_controls.empty(), blinked_out = std::fmod(s.time, 0.5) >= 0.25;
@@ -996,7 +1230,12 @@ struct RaceHud::Impl {
             case Kind::Picture:
                 if (const Picture& pic = mod_pictures[p.picture]; pic.texture) mod_box({x, p.y, w, h}, mod_color(p.color, o), pic.texture);
                 break;
-            case Kind::Text: mod_line(f, x, p.y, p.align == Align::Center ? kCentered : p.align == Align::Right ? kEndsAtPen : 0, p.color, o, words, p.w, p.shadow); break;
+            case Kind::Text:
+                if (clean_font_ && p.font == "times" && clean_width(words) >= 0) {
+                    clean_line(x, p.y, p.align == Align::Center ? 1 : p.align == Align::Right ? 2 : 0, p.color, o, words, clean_cap(p.font, p.size), p.w, p.shadow);
+                    break;
+                }
+                mod_line(f, x, p.y, p.align == Align::Center ? kCentered : p.align == Align::Right ? kEndsAtPen : 0, p.color, o, words, p.w, p.shadow); break;
             case Kind::Bar: mod_bar(p, {x, p.y, w, h}, v, o); break;
             case Kind::Needle: mod_needle(p, x, v, o); break;
             case Kind::Arc: {
@@ -1059,7 +1298,7 @@ RaceHud::RaceHud(App& app, ByteSpan gtcm) : impl_(std::make_unique<Impl>()) {
         for (const gt3r::text::LatinFont& f : m.race_fonts.fonts) m.font_by_name.emplace(f.name, &f);
         // The region's pack: the disc's own region first.
         const DiscInfo& info = app.disc()->info();
-        m.mph = info.region == "us" || info.region == "uk";
+        m.mph = false;  // selalu km/h
         std::vector<std::string> regions{info.language, "US", "GB", "JP"};
         for (const std::string& region : regions) {
             if (std::optional<Bytes> file = app.vfs()->read("race_display/gt4/" + region + "/display.gpb"); file && menu::ImagePack::is_pack(*file)) {
@@ -1461,10 +1700,8 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
 bool RaceHud::ready() const { return impl_->layout.valid() && impl_->pack && !impl_->font_by_name.empty(); }
 bool RaceHud::split_ready() const { return ready() && impl_->split[0].valid() && impl_->split[1].valid(); }
 bool RaceHud::mph() const { return impl_->mph; }
-void RaceHud::set_mph(bool on) {
-    if (impl_->mph == on) return;
-    impl_->mph = on;
-    impl_->speed_faces = impl_->speed_faces_by[on ? 1 : 0]; // the speedometer's faces are by the unit
+void RaceHud::set_mph(bool) {
+    impl_->mph = false;  // selalu km/h, abaikan satuan disc
 }
 
 std::string RaceHud::word(const std::string& key) const {
