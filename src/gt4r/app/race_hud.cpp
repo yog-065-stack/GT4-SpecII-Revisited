@@ -814,141 +814,56 @@ struct RaceHud::Impl {
         if (name == "meter") return font("GT4meter", size, 1);
         return font("hm_16", size, 1);
     }
-    // ---- GT Clean HUD: its own squarish letters, drawn as lines, in place of the disc's fonts ----
+    // ---- GT Clean HUD: a plain sans face from the mod's font.png (16 x 14 cells, Latin-1 from the space), in place of the disc's fonts ----
     bool clean_font_ = false;
-    struct CleanGlyph {
-        char ch;
-        float w; // share of the cap height
-        std::vector<SDL_FPoint> pts; // strokes, each ended by x = -9
-    };
-    static const CleanGlyph* clean_glyph(char c) {
-        static const std::vector<CleanGlyph> glyphs = {
-            {'0', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f}, {-9.0f, 0.0f}}},
-            {'1', 0.5f, {{0.15f, 0.0f}, {0.6f, 0.0f}, {0.6f, 1.0f}, {-9.0f, 0.0f}}},
-            {'2', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 0.5f}, {0.0f, 0.5f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
-            {'3', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}, {0.12f, 0.5f}, {1.0f, 0.5f}, {-9.0f, 0.0f}}},
-            {'4', 0.82f, {{0.0f, 0.0f}, {0.0f, 0.66f}, {1.0f, 0.66f}, {-9.0f, 0.0f}, {0.76f, 0.0f}, {0.76f, 1.0f}, {-9.0f, 0.0f}}},
-            {'5', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.5f}, {1.0f, 0.5f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}}},
-            {'6', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.5f}, {0.0f, 0.5f}, {-9.0f, 0.0f}}},
-            {'7', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
-            {'8', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f}, {-9.0f, 0.0f}, {0.0f, 0.5f}, {1.0f, 0.5f}, {-9.0f, 0.0f}}},
-            {'9', 0.82f, {{1.0f, 0.5f}, {0.0f, 0.5f}, {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}}},
-            {'A', 0.82f, {{0.0f, 1.0f}, {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}, {0.0f, 0.55f}, {1.0f, 0.55f}, {-9.0f, 0.0f}}},
-            {'B', 0.82f, {{0.0f, 0.0f}, {0.85f, 0.0f}, {0.85f, 0.5f}, {1.0f, 0.5f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f}, {-9.0f, 0.0f}, {0.0f, 0.5f}, {0.85f, 0.5f}, {-9.0f, 0.0f}}},
-            {'C', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
-            {'D', 0.82f, {{0.0f, 0.0f}, {0.7f, 0.0f}, {1.0f, 0.3f}, {1.0f, 0.7f}, {0.7f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f}, {-9.0f, 0.0f}}},
-            {'E', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}, {0.0f, 0.5f}, {0.8f, 0.5f}, {-9.0f, 0.0f}}},
-            {'F', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}, {0.0f, 0.5f}, {0.8f, 0.5f}, {-9.0f, 0.0f}}},
-            {'G', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.5f}, {0.5f, 0.5f}, {-9.0f, 0.0f}}},
-            {'H', 0.82f, {{0.0f, 0.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}, {0.0f, 0.5f}, {1.0f, 0.5f}, {-9.0f, 0.0f}}},
-            {'I', 0.22f, {{0.5f, 0.0f}, {0.5f, 1.0f}, {-9.0f, 0.0f}}},
-            {'J', 0.82f, {{1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.65f}, {-9.0f, 0.0f}}},
-            {'K', 0.82f, {{0.0f, 0.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 0.55f}, {-9.0f, 0.0f}, {0.35f, 0.38f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
-            {'L', 0.82f, {{0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
-            {'M', 1.05f, {{0.0f, 1.0f}, {0.0f, 0.0f}, {0.5f, 0.55f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
-            {'N', 0.82f, {{0.0f, 1.0f}, {0.0f, 0.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}}},
-            {'O', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f}, {-9.0f, 0.0f}}},
-            {'P', 0.82f, {{0.0f, 1.0f}, {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 0.55f}, {0.0f, 0.55f}, {-9.0f, 0.0f}}},
-            {'Q', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f}, {-9.0f, 0.0f}, {0.6f, 0.65f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
-            {'R', 0.82f, {{0.0f, 1.0f}, {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 0.55f}, {0.0f, 0.55f}, {-9.0f, 0.0f}, {0.5f, 0.55f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
-            {'S', 0.82f, {{1.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.5f}, {1.0f, 0.5f}, {1.0f, 1.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}}},
-            {'T', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}, {0.5f, 0.0f}, {0.5f, 1.0f}, {-9.0f, 0.0f}}},
-            {'U', 0.82f, {{0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}}},
-            {'V', 0.82f, {{0.0f, 0.0f}, {0.5f, 1.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}}},
-            {'W', 1.05f, {{0.0f, 0.0f}, {0.2f, 1.0f}, {0.5f, 0.4f}, {0.8f, 1.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}}},
-            {'X', 0.82f, {{0.0f, 0.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {-9.0f, 0.0f}}},
-            {'Y', 0.82f, {{0.0f, 0.0f}, {0.5f, 0.5f}, {1.0f, 0.0f}, {-9.0f, 0.0f}, {0.5f, 0.5f}, {0.5f, 1.0f}, {-9.0f, 0.0f}}},
-            {'Z', 0.82f, {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {-9.0f, 0.0f}}},
-            {'\'', 0.22f, {{0.5f, 0.0f}, {0.5f, 0.28f}, {-9.0f, 0.0f}}},
-            {'"', 0.5f, {{0.25f, 0.0f}, {0.25f, 0.28f}, {-9.0f, 0.0f}, {0.75f, 0.0f}, {0.75f, 0.28f}, {-9.0f, 0.0f}}},
-            {'.', 0.22f, {{0.5f, 0.92f}, {0.5f, 1.0f}, {-9.0f, 0.0f}}},
-            {',', 0.22f, {{0.6f, 0.9f}, {0.35f, 1.15f}, {-9.0f, 0.0f}}},
-            {':', 0.22f, {{0.5f, 0.3f}, {0.5f, 0.32f}, {-9.0f, 0.0f}, {0.5f, 0.8f}, {0.5f, 0.82f}, {-9.0f, 0.0f}}},
-            {'-', 0.5f, {{0.1f, 0.55f}, {0.9f, 0.55f}, {-9.0f, 0.0f}}},
-            {'+', 0.82f, {{0.0f, 0.55f}, {1.0f, 0.55f}, {-9.0f, 0.0f}, {0.5f, 0.25f}, {0.5f, 0.85f}, {-9.0f, 0.0f}}},
-            {'/', 0.82f, {{0.0f, 1.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}}},
-            {'%', 0.82f, {{0.0f, 1.0f}, {1.0f, 0.0f}, {-9.0f, 0.0f}, {0.0f, 0.0f}, {0.25f, 0.0f}, {0.25f, 0.25f}, {0.0f, 0.25f}, {0.0f, 0.0f}, {-9.0f, 0.0f}, {0.75f, 0.75f}, {1.0f, 0.75f}, {1.0f, 1.0f}, {0.75f, 1.0f}, {0.75f, 0.75f}, {-9.0f, 0.0f}}},
-            {'(', 0.5f, {{0.8f, 0.0f}, {0.3f, 0.25f}, {0.3f, 0.75f}, {0.8f, 1.0f}, {-9.0f, 0.0f}}},
-            {')', 0.5f, {{0.2f, 0.0f}, {0.7f, 0.25f}, {0.7f, 0.75f}, {0.2f, 1.0f}, {-9.0f, 0.0f}}},
-            {'&', 0.82f, {{1.0f, 1.0f}, {0.1f, 0.3f}, {0.1f, 0.0f}, {0.7f, 0.0f}, {0.7f, 0.25f}, {0.0f, 0.65f}, {0.0f, 1.0f}, {0.65f, 1.0f}, {1.0f, 0.6f}, {-9.0f, 0.0f}}},
-            {'#', 0.82f, {{0.3f, 0.0f}, {0.2f, 1.0f}, {-9.0f, 0.0f}, {0.8f, 0.0f}, {0.7f, 1.0f}, {-9.0f, 0.0f}, {0.0f, 0.3f}, {1.0f, 0.3f}, {-9.0f, 0.0f}, {0.0f, 0.7f}, {1.0f, 0.7f}, {-9.0f, 0.0f}}},
-            {' ', 0.45f, {}},
-        };
-        const char u = c >= 'a' && c <= 'z' ? char(c - 32) : c;
-        for (const CleanGlyph& g : glyphs)
-            if (g.ch == u) return &g;
-        return nullptr;
-    }
-    // The line's width with cap height 1; -1 when a character is not one of these (the disc's font then).
-    static float clean_width(const std::string& s) {
-        float w = 0;
-        for (const char c : s) {
-            const CleanGlyph* g = clean_glyph(c);
-            if (!g) return -1;
-            w += g->w + 0.24f;
-        }
-        return w > 0 ? w - 0.24f : 0;
-    }
     static float clean_cap(const std::string& font_name, float size) { return size / 100 * (font_name == "times" ? 14.0f : 12.5f); }
-    float clean_line(float x, float base, int align, const race::HudColor& c, float opacity, const std::string& s, float cap, float room, float shadow) {
-        const float full = clean_width(s) * cap;
-        const float sx = room > 0 && full > room ? room / full : 1;
+    static constexpr int kSansCellW = 72, kSansCellH = 88, kSansBase = 64, kSansPad = 4, kSansCap = 47;
+    static constexpr u8 kSansWidth[224] = {18,18,23,36,36,57,43,12,21,21,25,37,18,21,18,18,36,36,36,36,36,36,36,36,36,36,18,18,37,37,37,36,65,43,43,46,46,43,39,50,46,18,32,43,36,53,46,50,43,50,46,43,39,46,43,60,43,43,39,18,18,18,30,36,21,36,36,32,36,36,18,36,36,14,14,32,14,53,36,36,36,36,21,32,18,36,32,46,32,32,32,21,17,21,37,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,18,18,36,36,36,36,17,36,21,47,24,36,37,0,47,21,26,37,21,21,21,36,34,18,21,21,23,36,53,53,53,36,43,43,43,43,43,43,64,46,43,43,43,43,18,18,18,18,46,46,50,50,50,50,50,37,50,46,46,46,46,43,43,39,36,36,36,36,36,36,57,32,36,36,36,36,18,18,18,18,36,36,36,36,36,36,36,37,36,36,36,36,36,32,36,32};
+    // The text's glyph numbers (UTF-8 in); false when a letter is not in the face.
+    static bool sans_glyphs(const std::string& s, std::vector<int>& out) {
+        out.clear();
+        for (size_t i = 0; i < s.size(); ++i) {
+            unsigned c = static_cast<unsigned char>(s[i]);
+            if (c >= 0x80) {
+                const unsigned d = i + 1 < s.size() ? static_cast<unsigned char>(s[i + 1]) : 0;
+                if ((c != 0xC2 && c != 0xC3) || (d & 0xC0) != 0x80) return false;
+                c = ((c & 0x1F) << 6) | (d & 0x3F), ++i;
+            }
+            if (c < 32 || c > 255 || !kSansWidth[c - 32]) return false;
+            out.push_back(int(c) - 32);
+        }
+        return true;
+    }
+    // Its width on the canvas at cap height `cap`, or -1 when the face cannot write it.
+    float sans_width(const std::string& s, float cap) {
+        const auto it = mod_pictures.find("font.png");
+        std::vector<int> g;
+        if (!clean_font_ || it == mod_pictures.end() || !it->second.texture || !sans_glyphs(s, g)) return -1;
+        float w = 0;
+        for (const int i : g) w += kSansWidth[i];
+        return w * cap / kSansCap;
+    }
+    // As mod_line: `base` the baseline, `align` 0 left, 1 middle, 2 right; squeezed into `room` (0: none). False: not written.
+    bool sans_line(float x, float base, int align, const race::HudColor& c, float opacity, const std::string& s, float cap, float room, float shadow) {
+        const float full = sans_width(s, cap);
+        if (full < 0) return false;
+        std::vector<int> g;
+        sans_glyphs(s, g);
+        SDL_Texture* face = mod_pictures["font.png"].texture;
+        const float k = cap / kSansCap, sx = room > 0 && full > room ? room / full : 1;
         if (align == 1) x -= full * sx / 2;
         if (align == 2) x -= full * sx;
-        const float t = std::max(cap * 0.15f, 1.0f);
-        auto stroke = [&](float ox, float oy, u8 r, u8 g, u8 b, float a) {
-            std::vector<SDL_Vertex> v;
+        const auto write = [&](float ox, float oy, const SDL_FColor& color) {
             float pen = x + ox;
-            auto quad = [&](SDL_FPoint p0, SDL_FPoint p1) {
-                float dx = p1.x - p0.x, dy = p1.y - p0.y;
-                const float len = std::hypot(dx, dy);
-                if (len < 1e-3f) dx = 1, dy = 0;
-                else dx /= len, dy /= len;
-                const float h = t / 2;
-                p0 = {p0.x - dx * h * 0.8f, p0.y - dy * h * 0.8f}, p1 = {p1.x + dx * h * 0.8f, p1.y + dy * h * 0.8f};
-                const SDL_Vertex q0 = vertex(p0.x - dy * h, p0.y + dx * h, r, g, b, a), q1 = vertex(p0.x + dy * h, p0.y - dx * h, r, g, b, a),
-                                 q2 = vertex(p1.x + dy * h, p1.y - dx * h, r, g, b, a), q3 = vertex(p1.x - dy * h, p1.y + dx * h, r, g, b, a);
-                v.insert(v.end(), {q0, q1, q2, q0, q2, q3});
-            };
-            for (const char ch : s) {
-                const CleanGlyph* gl = clean_glyph(ch);
-                const float w = gl->w * cap * sx;
-                std::vector<SDL_FPoint> line;
-                for (const SDL_FPoint& p : gl->pts) {
-                    if (p.x > -8) {
-                        line.push_back({pen + t / 2 + p.x * std::max(w - t, 0.0f), base + oy - cap + t / 2 + p.y * (cap - t)});
-                        continue;
-                    }
-                    // a stroke's corners rounded
-                    for (size_t i = 0; i + 1 < line.size(); ++i) {
-                        auto toward = [&](const SDL_FPoint& a0, const SDL_FPoint& a1) {
-                            const float d = std::hypot(a1.x - a0.x, a1.y - a0.y);
-                            const float k = d > 0 ? std::min(cap * 0.18f, d / 2) / d : 0;
-                            return SDL_FPoint{a0.x + (a1.x - a0.x) * k, a0.y + (a1.y - a0.y) * k};
-                        };
-                        const SDL_FPoint a0 = i > 0 ? toward(line[i], line[i + 1]) : line[i];
-                        const SDL_FPoint a1 = i + 2 < line.size() ? toward(line[i + 1], line[i]) : line[i + 1];
-                        quad(a0, a1);
-                        if (i + 2 < line.size()) {
-                            const SDL_FPoint a2 = toward(line[i + 1], line[i + 2]), mid = line[i + 1];
-                            SDL_FPoint last = a1;
-                            for (int k = 1; k <= 4; ++k) {
-                                const float u = float(k) / 4, q = 1 - u;
-                                const SDL_FPoint next{q * q * a1.x + 2 * q * u * mid.x + u * u * a2.x, q * q * a1.y + 2 * q * u * mid.y + u * u * a2.y};
-                                quad(last, next);
-                                last = next;
-                            }
-                        }
-                    }
-                    line.clear();
-                }
-                pen += w + 0.24f * cap * sx;
+            for (const int i : g) {
+                const SDL_FRect src{float(i % 16) / 16, float(i / 16) / 14, 1.0f / 16, 1.0f / 14};
+                mod_box({pen - kSansPad * k * sx, base + oy - kSansBase * k, kSansCellW * k * sx, kSansCellH * k}, color, face, src);
+                pen += kSansWidth[i] * k * sx;
             }
-            if (!v.empty()) triangles(v);
         };
-        if (shadow > 0) stroke(shadow * 0.7f, shadow * 0.7f, 0, 0, 0, opacity * 0.6f);
-        stroke(0, 0, c.r, c.g, c.b, opacity * float(c.a) / 255);
-        return full * sx;
+        if (shadow > 0) write(shadow * 0.6f, shadow * 0.6f, mod_color({0, 0, 0, 150}, opacity));
+        write(0, 0, mod_color(c, opacity));
+        return true;
     }
     // A line no wider than `room` (0: as wide as it is).
     void mod_line(const FontSpec& f, float x, float y, int flags, const race::HudColor& c, float opacity, const std::string& s, float room, float shadow = 0) {
@@ -1112,9 +1027,17 @@ struct RaceHud::Impl {
         }
     }
     // GT Clean HUD's standings, shaped as GT7's: number boxes, name plates, the gaps around the player's row.
+    static std::string short_name(std::string name) { // (" Race Car" says nothing on a standings plate)
+        if (const size_t at = name.find(" Race Car"); at != std::string::npos) name.erase(at, 9);
+        return name;
+    }
     void gt7_board(const race::HudPart& p, float x, float y, const HudState& s) {
         const float o = s.opacity, h = p.row_height, line = h * 0.7f, plate = p.w * 0.68f, number = h - 1.5f;
         const FontSpec names = mod_font(p.font, p.size);
+        const auto say = [&](float at, float base, int flags, const race::HudColor& c, float opacity, const std::string& text, float room) {
+            const int align = flags == kCentered ? 1 : flags == kEndsAtPen ? 2 : 0;
+            if (!sans_line(at, base, align, c, opacity, text, clean_cap(p.font, p.size), room, 0)) mod_line(names, at, base, flags, c, opacity, text, room);
+        };
         const HudState::Standing* me = nullptr;
         for (const auto& st : s.standings)
             if (st.player) me = &st;
@@ -1123,7 +1046,7 @@ struct RaceHud::Impl {
             char b[24];
             std::snprintf(b, sizeof b, "%s %.3f", sign, double(std::abs(me->gap_ms - other->gap_ms)) / 1000);
             mod_box({x, y, plate, h * 0.82f}, mod_color({8, 10, 14, 150}, o));
-            mod_line(names, x + plate - 5, y + h * 0.62f, kEndsAtPen, p.text_color, o, b, 0);
+            say(x + plate - 5, y + h * 0.62f, kEndsAtPen, p.text_color, o, b, 0);
             y += h * 0.85f;
         };
         auto at = [&](int place) { return place >= 1 && place <= int(s.standings.size()) ? &s.standings[size_t(place - 1)] : nullptr; };
@@ -1141,13 +1064,13 @@ struct RaceHud::Impl {
             if (st.player) mod_box({x - 1, y - 1, number + 2, h + 0.5f}, mod_color({255, 255, 255, 255}, o));
             mod_box({x, y, number, h - 1.5f}, mod_color(st.player ? p.own_color : race::HudColor{58, 66, 80, 215}, o));
             mod_box({x + number + 1.5f, y, plate - number - 1.5f, h - 1.5f}, mod_color(row, o));
-            mod_line(names, x + number / 2, y + line, kCentered, words, o, std::to_string(place), number - 2);
-            mod_line(names, x + number + 6, y + line, 0, words, o, st.name, plate - number - 10);
+            say(x + number / 2, y + line, kCentered, words, o, std::to_string(place), number - 2);
+            say(x + number + 6, y + line, 0, words, o, short_name(st.name), plate - number - 10);
             if (st.player && st.gap_ms > 0) {
                 char b[24];
                 std::snprintf(b, sizeof b, "+ %.3f", double(st.gap_ms) / 1000);
                 mod_box({x + plate + 1, y, p.w - plate - 1, h - 1.5f}, mod_color({150, 4, 10, 235}, o));
-                mod_line(names, x + plate + 1 + (p.w - plate - 1) / 2, y + line, kCentered, p.text_color, o, b, p.w - plate - 5);
+                say(x + plate + 1 + (p.w - plate - 1) / 2, y + line, kCentered, p.text_color, o, b, p.w - plate - 5);
             }
             y += h;
             if (st.player) gap_row(at(place + 1), "-");
@@ -1195,7 +1118,8 @@ struct RaceHud::Impl {
                             : given.option == Option::Meter  ? s.show_meter
                             : given.option == Option::Map    ? s.show_map
                                                              : true;
-            if (!on || (given.blink && blinked_out) || !given.shown(v)) continue;
+            const bool quick = clean_font_ && given.kind == Kind::Bar; // (GT Clean's shift flash)
+            if (!on || (given.blink && (quick ? std::fmod(s.time, 0.14) >= 0.07 : blinked_out)) || !given.shown(v)) continue;
             std::optional<race::HudPart> moved; // (only a part with another place under the mirror is copied)
             if (mirror && given.y_under_mirror) moved = given, moved->y = *given.y_under_mirror;
             const race::HudPart& p = moved ? *moved : given;
@@ -1212,6 +1136,7 @@ struct RaceHud::Impl {
                 if (words.empty()) continue;
                 f = mod_font(p.font, p.size);
                 w = text_width(f, words);
+                if (const float sans = sans_width(words, clean_cap(p.font, p.size)); sans >= 0) w = sans;
                 if (p.w > 0) w = std::min(w, p.w);
                 left = p.align == Align::Center ? p.x - w / 2 : p.align == Align::Right ? p.x - w : p.x;
             } else if (round) {
@@ -1231,10 +1156,7 @@ struct RaceHud::Impl {
                 if (const Picture& pic = mod_pictures[p.picture]; pic.texture) mod_box({x, p.y, w, h}, mod_color(p.color, o), pic.texture);
                 break;
             case Kind::Text:
-                if (clean_font_ && p.font == "times" && clean_width(words) >= 0) {
-                    clean_line(x, p.y, p.align == Align::Center ? 1 : p.align == Align::Right ? 2 : 0, p.color, o, words, clean_cap(p.font, p.size), p.w, p.shadow);
-                    break;
-                }
+                if (sans_line(x, p.y, p.align == Align::Center ? 1 : p.align == Align::Right ? 2 : 0, p.color, o, words, clean_cap(p.font, p.size), p.w, p.shadow)) break;
                 mod_line(f, x, p.y, p.align == Align::Center ? kCentered : p.align == Align::Right ? kEndsAtPen : 0, p.color, o, words, p.w, p.shadow); break;
             case Kind::Bar: mod_bar(p, {x, p.y, w, h}, v, o); break;
             case Kind::Needle: mod_needle(p, x, v, o); break;
@@ -1359,11 +1281,15 @@ void RaceHud::use_mod_hud(const race::ModHud* hud, u32 generation) {
     m.drop_mod_hud();
     if (!hud) return;
     m.mod_id = hud->id, m.mod_generation = generation, m.mod_layout = hud->layout;
-    for (const race::HudPart& p : m.mod_layout.parts) {
-        if (p.picture.empty() || m.mod_pictures.contains(p.picture)) continue;
-        Impl::Picture& pic = m.mod_pictures[p.picture];
+    std::vector<std::string> wanted;
+    for (const race::HudPart& p : m.mod_layout.parts)
+        if (!p.picture.empty()) wanted.push_back(p.picture);
+    if (m.mod_layout.name == "GT Clean HUD") wanted.push_back("font.png"); // (its letters)
+    for (const std::string& name : wanted) {
+        if (m.mod_pictures.contains(name)) continue;
+        Impl::Picture& pic = m.mod_pictures[name];
         try {
-            const std::optional<Bytes> file = gt3r::read_mod_folder_file(hud->folder, p.picture);
+            const std::optional<Bytes> file = gt3r::read_mod_folder_file(hud->folder, name);
             if (!file) throw FormatError("it is not there");
             const gt3r::PngImage img = gt3r::decode_png(*file, race::kHudPictureSide, race::kHudPicturePixels);
             pic.texture = SDL_CreateTexture(m.r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, int(img.width), int(img.height));
@@ -1373,7 +1299,7 @@ void RaceHud::use_mod_hud(const race::ModHud* hud, u32 generation) {
             SDL_SetTextureScaleMode(pic.texture, SDL_SCALEMODE_LINEAR);
             pic.w = float(img.width), pic.h = float(img.height);
         } catch (const std::exception& e) {
-            LOG_WARN("HUD %s: picture %s: %s", hud->id.c_str(), p.picture.c_str(), e.what());
+            LOG_WARN("HUD %s: picture %s: %s", hud->id.c_str(), name.c_str(), e.what());
         }
     }
     LOG_INFO("Race display: the HUD %s (%zu parts, %zu pictures)", hud->id.c_str(), m.mod_layout.parts.size(), m.mod_pictures.size());
